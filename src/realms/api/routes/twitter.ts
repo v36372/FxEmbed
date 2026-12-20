@@ -398,6 +398,16 @@ export const profileFollowingAPIRequest: RouteHandler<typeof profileFollowingV2R
   return jsonAfterNormalize<typeof profileFollowingV2Route>(c, payload, httpStatus);
 };
 
+// Public timelines can answer simple latest-from searches, not global or ranked queries.
+function parseProfileSearch(q: string) {
+  const [from, ...terms] = q.trim().split(/\s+/);
+  const handle = /^from:@?([a-z0-9_]{1,15})$/i.exec(from)?.[1]?.toLowerCase();
+  if (!handle || terms.some(term => !/^[#$]?[\p{L}\p{N}_]+$/u.test(term) || /^or$/i.test(term))) {
+    return null;
+  }
+  return { handle, terms: terms.map(term => term.toLowerCase()) };
+}
+
 export const searchAPIRequest: RouteHandler<typeof searchV2Route> = async c => {
   const unavailable = twitterSearchUnavailable<typeof searchV2Route>(c);
   if (unavailable) return unavailable;
@@ -409,7 +419,44 @@ export const searchAPIRequest: RouteHandler<typeof searchV2Route> = async c => {
   const count = query.count ?? 30;
   const cursor = query.cursor ?? null;
 
+  const guest = !host.credentialKey && !host.twitterProxy;
+  const profile = guest && feed === 'latest' ? parseProfileSearch(q) : null;
+  if (profile) {
+    const page = await profileStatusesAPI(
+      { type: 'screenName', value: profile.handle },
+      count,
+      cursor,
+      host,
+      false,
+      query.lang
+    );
+    if (page.code !== 200) {
+      return jsonAfterNormalize<typeof searchV2Route>(
+        c,
+        { code: 503, message: 'Public timeline unavailable' },
+        503
+      );
+    }
+    const results = page.results.filter(
+      (post): post is APITwitterStatus =>
+        'author' in post &&
+        !post.reposted_by &&
+        post.author.screen_name.toLowerCase() === profile.handle &&
+        profile.terms.every(term => post.text.toLowerCase().includes(term))
+    );
+    c.header('X-FxEmbed-Search-Source', 'public-profile');
+    return jsonAfterNormalize<typeof searchV2Route>(c, { ...page, results }, 200);
+  }
+
   const searchResponse = await searchAPI(q, feed, count, cursor, host, query.lang);
+  // A missing timeline for a guest is not proof of zero results. X.md treats a 404 as empty.
+  if (guest && searchResponse.code === 404) {
+    return jsonAfterNormalize<typeof searchV2Route>(
+      c,
+      { code: 503, message: Strings.X_SEARCH_UNAVAILABLE },
+      503
+    );
+  }
   const { httpStatus, payload } = normalizeApiJsonResponse(
     searchResponse,
     [200, 400, 404, 500] as const,
