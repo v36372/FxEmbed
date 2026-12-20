@@ -1,8 +1,19 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { app } from '../src/worker';
 import { botHeaders } from './helpers/data';
 import harness from './helpers/harness';
 import { Strings } from '../src/strings';
+
+// Test the disabled response without overriding the deployed default in the search suite.
+vi.mock('../src/experiments', async importOriginal => {
+  const actual = await importOriginal<typeof import('../src/experiments')>();
+  return {
+    ...actual,
+    experimentCheck: (experiment: import('../src/experiments').Experiment, condition = true) =>
+      experiment !== actual.Experiment.TWITTER_SEARCH &&
+      actual.experimentCheck(experiment, condition)
+  };
+});
 
 const searchBackedPaths = [
   '/2/search?q=puppies',

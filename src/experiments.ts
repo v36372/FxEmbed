@@ -85,7 +85,7 @@ const Experiments: { [key in Experiment]: ExperimentConfig } = {
     name: 'X/Twitter search',
     description:
       'Serve API routes backed by X search (/2/search, /2/search/users, /2/typeahead, /2/status/{id}/quotes). At 0 they answer 503 and the OpenAPI spec marks them unavailable.',
-    percentage: 0
+    percentage: 1
   }
 };
 
