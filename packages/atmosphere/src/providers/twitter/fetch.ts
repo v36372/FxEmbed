@@ -58,22 +58,13 @@ export const twitterFetch = async (
       'sec-ch-ua': secChUa,
       ...env.baseHeaders
     };
+    // Cache API put() below sets the TTL. Wrangler rejects a second TTL on the request.
     const guestTokenRequest = new Request(`${env.apiRoot}/1.1/guest/activate.json`, {
       method: 'POST',
       headers: tokenHeaders,
-      cf: {
-        cacheEverything: true,
-        cacheTtl: env.guestTokenMaxAge
-      },
       body: ''
-    } as RequestInit);
-    const guestTokenRequestCacheDummy = new Request(`${env.apiRoot}/1.1/guest/activate.json`, {
-      method: 'GET',
-      cf: {
-        cacheEverything: true,
-        cacheTtl: env.guestTokenMaxAge
-      }
-    } as RequestInit);
+    });
+    const guestTokenRequestCacheDummy = new Request(guestTokenRequest.url);
     guestTokenState = { tokenHeaders, guestTokenRequest, guestTokenRequestCacheDummy };
     return guestTokenState;
   };

@@ -13,14 +13,16 @@ COPY package.json package-lock.json ./
 COPY packages/atmosphere/package.json ./packages/atmosphere/package.json
 RUN npm ci
 
-FROM base AS build
+# Keep workspace-local dependencies as well as the root node_modules.
+FROM deps AS build
 
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 RUN test -f wrangler.toml || cp wrangler.example.toml wrangler.toml
 RUN test -f .env || cp .env.example .env
 RUN npm run build:atmosphere && npm run build-local
+# The worker is already bundled. Don't rebuild it at every container restart.
+RUN sed -i '/^\[build\]/,$d' wrangler.toml
 
 FROM base AS runtime
 
@@ -37,4 +39,4 @@ EXPOSE 8787
 
 USER fxembed
 
-CMD ["npx", "wrangler", "dev", "./dist/worker.js", "--local", "--ip", "0.0.0.0", "--port", "8787"]
+CMD ["./node_modules/.bin/wrangler", "dev", "./dist/worker.js", "--no-bundle", "--local", "--ip", "0.0.0.0", "--port", "8787"]
